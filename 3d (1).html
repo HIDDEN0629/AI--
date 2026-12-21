@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>魔物獵人 3D 第一人稱：火龍討伐戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+TC:wght@700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0c0a09;
+            color: #f5f5f4;
+            overflow: hidden;
+            user-select: none;
+            margin: 0;
+        }
+
+        .mh-font {
+            font-family: 'Cinzel', serif;
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .mh-bar-bg {
+            background: linear-gradient(180deg, rgba(12,10,9,0.9) 0%, rgba(41,37,36,0.9) 100%);
+            border: 2px solid #a8a29e;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.8), inset 0 2px 4px rgba(0,0,0,0.8);
+        }
+
+        .mh-btn {
+            background: linear-gradient(180deg, #92400e 0%, #451a03 100%);
+            border: 2px solid #f59e0b;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+            transition: all 0.15s;
+        }
+        .mh-btn:hover {
+            background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+            transform: scale(1.03);
+        }
+        .mh-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* 準心 */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 15;
+            transition: transform 0.1s;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- 頂部魔物獵人 3D HUD -->
+    <div class="absolute top-0 left-0 right-0 z-20 p-4 flex justify-between items-start pointer-events-none bg-gradient-to-b from-black/75 via-black/30 to-transparent">
+        <!-- 左側：獵人狀態 -->
+        <div class="flex flex-col gap-2 w-64 md:w-80">
+            <div class="flex items-center justify-between text-xs font-bold text-amber-300 tracking-wider">
+                <span class="mh-font">HUNTER</span>
+                <span id="faint-display">力盡：0 / 3</span>
+            </div>
+            <!-- 體力條 -->
+            <div class="mh-bar-bg h-4 rounded-sm overflow-hidden">
+                <div id="hp-bar" class="h-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-lime-300 transition-all duration-150" style="width: 100%;"></div>
+            </div>
+            <!-- 耐力條 -->
+            <div class="mh-bar-bg h-2.5 rounded-sm overflow-hidden w-5/6">
+                <div id="stamina-bar" class="h-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-200 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <!-- 蓄力與回復藥 -->
+            <div class="flex items-center gap-2 mt-1">
+                <div id="charge-indicator" class="bg-stone-900/90 border border-amber-500/70 px-2.5 py-1 rounded text-xs font-bold text-amber-200">
+                    大劍：待機中
+                </div>
+                <div class="bg-stone-900/90 border border-emerald-500/70 px-2.5 py-1 rounded text-xs font-bold text-emerald-300">
+                    🧪 回復藥 (<span id="potion-count">3</span>) [H]
+                </div>
+            </div>
+            <!-- 武器切換列 -->
+            <div class="flex items-center gap-1.5 mt-0.5 pointer-events-auto">
+                <button id="wpn-btn-gs" class="weapon-btn px-2 py-0.5 rounded text-[11px] font-black border border-amber-400 bg-amber-700 text-amber-100">[1] 大劍</button>
+                <button id="wpn-btn-db" class="weapon-btn px-2 py-0.5 rounded text-[11px] font-black border border-stone-500 bg-stone-900/80 text-stone-300">[2] 雙劍</button>
+                <button id="wpn-btn-bow" class="weapon-btn px-2 py-0.5 rounded text-[11px] font-black border border-stone-500 bg-stone-900/80 text-stone-300">[3] 弓</button>
+            </div>
+        </div>
+
+        <!-- 右側按鈕 -->
+        <div class="flex gap-2 pointer-events-auto">
+            <button id="sound-btn" class="mh-btn px-3 py-1.5 rounded text-xs font-black text-amber-200">
+                🔊 音效開
+            </button>
+            <button id="restart-btn" class="mh-btn px-3 py-1.5 rounded text-xs font-black text-amber-200">
+                🔄 重置
+            </button>
+        </div>
+    </div>
+
+    <!-- 中上方：雄火龍血條 -->
+    <div class="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-72 md:w-96 pointer-events-none">
+        <div class="flex items-center justify-between text-xs font-black text-amber-200 mb-1">
+            <span class="mh-font tracking-wider">RATHALOS 雄火龍</span>
+            <span id="rage-badge" class="hidden bg-red-600 text-white px-2 py-0.5 rounded text-[10px] animate-pulse">🔥 憤怒中</span>
+        </div>
+        <div class="mh-bar-bg h-3.5 rounded-sm overflow-hidden">
+            <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-red-700 via-red-500 to-orange-400 transition-all duration-150" style="width: 100%;"></div>
+        </div>
+    </div>
+
+    <!-- 螢幕中央準心 -->
+    <div id="crosshair" class="hidden">
+        <div class="w-6 h-6 border-2 border-amber-300/80 rounded-full flex items-center justify-center shadow-[0_0_8px_rgba(251,191,36,0.6)]">
+            <div class="w-1.5 h-1.5 bg-red-500 rounded-full"></div>
+        </div>
+    </div>
+
+    <!-- 受傷紅屏特效 -->
+    <div id="damage-vignette" class="fixed inset-0 pointer-events-none z-10 opacity-0 transition-opacity duration-200" style="background: radial-gradient(circle, transparent 40%, rgba(220,38,38,0.65) 100%);"></div>
+
+    <!-- 飄浮傷害數字容器 -->
+    <div id="damage-numbers" class="fixed inset-0 pointer-events-none z-20 overflow-hidden"></div>
+
+    <!-- 底部操作提示 -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 bg-black/65 border border-stone-600/80 px-5 py-2 rounded-full text-xs text-stone-200 flex flex-wrap justify-center gap-x-4 gap-y-1 pointer-events-none backdrop-blur-sm">
+        <span><strong class="text-amber-400">1/2/3</strong>：切換武器</span>
+        <span><strong class="text-amber-400">WASD</strong>：移動</span>
+        <span><strong class="text-red-400">左鍵</strong>：攻擊 / 長按蓄力</span>
+        <span><strong class="text-sky-400">空白鍵</strong>：翻滾閃避 (無敵)</span>
+        <span><strong class="text-emerald-400">H</strong>：回復藥</span>
+    </div>
+
+    <!-- 開始 / 暫停 / 結算彈窗 -->
+    <div id="overlay-screen" class="fixed inset-0 bg-black/80 z-40 flex items-center justify-center p-4 backdrop-blur-md">
+        <div class="bg-stone-950/95 border-2 border-amber-600 rounded-2xl p-8 max-w-md w-full text-center shadow-[0_0_60px_rgba(217,119,6,0.4)]">
+            <div class="text-xs text-amber-500 mh-font tracking-[0.25em] mb-1">FIRST-PERSON 3D EDITION</div>
+            <h1 id="modal-title" class="text-3xl md:text-4xl font-black text-amber-100 mb-3 tracking-wide">
+                魔物獵人 3D
+            </h1>
+            <p id="modal-subtitle" class="text-stone-300 text-sm mb-6 leading-relaxed">
+                第一人稱沉浸式狩獵體驗。<br>點擊下方按鈕鎖定滑鼠視角，直面古代樹森林的王者「雄火龍」！
+            </p>
+            <button id="start-btn" class="mh-btn w-full py-3.5 rounded-xl text-amber-100 font-black text-lg tracking-widest">
+                出發討伐 (QUEST START)
+            </button>
+        </div>
+    </div>
+
+    <!-- 3D 畫布掛載點 -->
+    <div id="three-container" class="w-screen h-screen"></div>
+
+    <script>
+        /**
+         * 魔物獵人 3D 第一人稱：火龍討伐戰
+         * 技術：Three.js (PBR 程序化貼圖、動態陰影、霧氣、骨骼動畫、PointerLock FPS)
+         */
+
+        // --- 音效系統 (Tone.js) ---
+        class MHSound {
+            constructor() {
+                this.enabled = true;
+                this.initialized = false;
+                this.lastHit = 0;
+            }
+            async init() {
+                if (this.initialized) return;
+                await Tone.start();
+                this.synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                this.noise = new Tone.NoiseSynth({
+                    noise: { type: 'brown' },
+                    envelope: { attack: 0.01, decay: 0.25, sustain: 0 }
+                }).toDestination();
+                this.initialized = true;
+            }
+            playSlash(heavy = false) {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.noise.triggerAttackRelease(heavy ? "4n" : "16n", now, heavy ? 0.6 : 0.3);
+                    this.synth.triggerAttackRelease(heavy ? "F2" : "D4", "16n", now, 0.3);
+                } catch (e) {}
+            }
+            playHit(crit = false) {
+                if (!this.enabled || !this.initialized) return;
+                const now = Tone.now();
+                if (now - this.lastHit < 0.06) return;
+                this.lastHit = now;
+                try {
+                    this.noise.triggerAttackRelease("8n", now, crit ? 0.9 : 0.5);
+                    this.synth.triggerAttackRelease(crit ? ["C2", "G2", "C3"] : "C3", "8n", now, crit ? 0.6 : 0.35);
+                } catch (e) {}
+            }
+            playRoar() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.noise.triggerAttackRelease("1n", now, 0.85);
+                    this.synth.triggerAttackRelease(["A1", "E2", "A2"], "1n", now, 0.55);
+                } catch (e) {}
+            }
+            playHeal() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    ["C5", "E5", "G5", "C6"].forEach((n, i) => {
+                        this.synth.triggerAttackRelease(n, "16n", now + i * 0.06, 0.3);
+                    });
+                } catch (e) {}
+            }
+            playQuestClear() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    ["C4", "F4", "G4", "C5", "A4", "C5"].forEach((n, i) => {
+                        this.synth.triggerAttackRelease(n, "8n", now + i * 0.16, 0.45);
+                    });
+                } catch (e) {}
+            }
+        }
+        const sfx = new MHSound();
+
+        // --- 程序化高畫質 PBR 貼圖產生器 ---
+        function createForestGroundTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2d3a24';
+            ctx.fillRect(0, 0, 512, 512);
+            // 泥土與青苔雜訊
+            for (let i = 0; i < 6000; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const r = 1 + Math.random() * 5;
+                ctx.fillStyle = Math.random() > 0.5 ? '#3f4f2f' : (Math.random() > 0.4 ? '#232e1b' : '#4a3d2d');
+                ctx.globalAlpha = 0.25 + Math.random() * 0.4;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(14, 14);
+            return tex;
+        }
+
+        function createScaleTexture(baseHex, darkHex) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 256, 256);
+            // 龍鱗紋理
+            ctx.strokeStyle = darkHex;
+            ctx.lineWidth = 3;
+            for (let y = 0; y < 256; y += 24) {
+                for (let x = 0; x < 256; x += 24) {
+                    ctx.beginPath();
+                    ctx.arc(x + ((y / 24) % 2) * 12, y, 14, 0, Math.PI);
+                    ctx.stroke();
+                }
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(2, 2);
+            return tex;
+        }
+
+        // --- Three.js 場景建置 ---
+        const container = document.getElementById('three-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#2a1c17');
+        scene.fog = new THREE.FogExp2('#2e1e18', 0.016);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 300);
+        camera.position.set(0, 2.2, 24);
+        scene.add(camera);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        // 光照系統：夕陽主光 + 半球環境光 + 火龍逆光
+        const hemiLight = new THREE.HemisphereLight('#fde68a', '#1c1917', 0.85);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight('#fb923c', 2.2);
+        dirLight.position.set(28, 38, 18);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 120;
+        const d = 45;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // 地面競技場
+        const groundGeo = new THREE.CircleGeometry(55, 64);
+        const groundMat = new THREE.MeshStandardMaterial({
+            map: createForestGroundTexture(),
+            roughness: 0.9,
+            metalness: 0.05
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // 古代樹與巨石環繞裝飾
+        const barkMat = new THREE.MeshStandardMaterial({ color: '#3b281c', roughness: 0.95 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: '#1e331a', roughness: 0.85 });
+        const rockMat = new THREE.MeshStandardMaterial({ color: '#44403c', roughness: 0.9 });
+
+        for (let i = 0; i < 36; i++) {
+            const angle = (i / 36) * Math.PI * 2;
+            const radius = 36 + Math.random() * 14;
+            const tx = Math.cos(angle) * radius;
+            const tz = Math.sin(angle) * radius;
+
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.8, 18 + Math.random() * 10, 7), barkMat);
+            trunk.position.set(tx, 9, tz);
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            scene.add(trunk);
+
+            const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(6 + Math.random() * 3, 1), leafMat);
+            canopy.position.set(tx, 19 + Math.random() * 4, tz);
+            canopy.castShadow = true;
+            scene.add(canopy);
+        }
+
+        for (let i = 0; i < 16; i++) {
+            const angle = (i / 16) * Math.PI * 2 + 0.2;
+            const radius = 26 + Math.random() * 10;
+            const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2 + Math.random() * 2, 0), rockMat);
+            rock.position.set(Math.cos(angle) * radius, 0.8, Math.sin(angle) * radius);
+            rock.scale.y = 0.65;
+            rock.castShadow = true;
+            rock.receiveShadow = true;
+            scene.add(rock);
+        }
+
+        // --- 第一人稱 3D 大劍武器模型 (綁定於相機) ---
+        const weaponGroup = new THREE.Group();
+        const bladeMat = new THREE.MeshStandardMaterial({
+            color: '#cbd5e1',
+            metalness: 0.85,
+            roughness: 0.22,
+            emissive: '#000000'
+        });
+        const hiltMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.7 });
+
+        // 刀身
+        const bladeGeo = new THREE.BoxGeometry(0.24, 2.8, 0.08);
+        const bladeMesh = new THREE.Mesh(bladeGeo, bladeMat);
+        bladeMesh.position.set(0, 1.2, 0);
+        bladeMesh.castShadow = true;
+        weaponGroup.add(bladeMesh);
+
+        // 刀尖
+        const tipGeo = new THREE.ConeGeometry(0.17, 0.6, 4);
+        const tipMesh = new THREE.Mesh(tipGeo, bladeMat);
+        tipMesh.position.set(0, 2.85, 0);
+        tipMesh.rotation.y = Math.PI / 4;
+        weaponGroup.add(tipMesh);
+
+        // 護手
+        const guardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.16, 0.22), hiltMat);
+        guardMesh.position.set(0, -0.15, 0);
+        weaponGroup.add(guardMesh);
+
+        // 握柄
+        const gripMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.7, 8), hiltMat);
+        gripMesh.position.set(0, -0.55, 0);
+        weaponGroup.add(gripMesh);
+
+        weaponGroup.position.set(0.95, -0.95, -1.5);
+        weaponGroup.rotation.set(0.2, -0.35, 0.15);
+        camera.add(weaponGroup);
+
+        // --- 第一人稱 3D 雙劍模型 ---
+        const dbGroup = new THREE.Group();
+        const dbBladeMat = new THREE.MeshStandardMaterial({
+            color: '#e2e8f0',
+            metalness: 0.9,
+            roughness: 0.18,
+            emissive: '#0284c7',
+            emissiveIntensity: 0.18
+        });
+        const leftDb = new THREE.Group();
+        const lBlade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.55, 0.04), dbBladeMat);
+        lBlade.position.set(0, 0.65, 0);
+        const lGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6), hiltMat);
+        lGrip.position.set(0, -0.25, 0);
+        leftDb.add(lBlade, lGrip);
+        leftDb.position.set(-0.95, -0.82, -1.25);
+        leftDb.rotation.set(0.35, 0.4, -0.25);
+
+        const rightDb = new THREE.Group();
+        const rBlade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.55, 0.04), dbBladeMat);
+        rBlade.position.set(0, 0.65, 0);
+        const rGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6), hiltMat);
+        rGrip.position.set(0, -0.25, 0);
+        rightDb.add(rBlade, rGrip);
+        rightDb.position.set(0.95, -0.82, -1.25);
+        rightDb.rotation.set(0.35, -0.4, 0.25);
+
+        dbGroup.add(leftDb, rightDb);
+        dbGroup.visible = false;
+        camera.add(dbGroup);
+
+        // --- 第一人稱 3D 弓模型 ---
+        const bowGroup = new THREE.Group();
+        const bowMat = new THREE.MeshStandardMaterial({ color: '#a16207', roughness: 0.65, metalness: 0.15 });
+        const bowCurve = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.045, 8, 20, Math.PI), bowMat);
+        bowCurve.rotation.z = Math.PI / 2;
+        bowCurve.position.set(0, 0, 0);
+        bowGroup.add(bowCurve);
+
+        const stringMat = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+        const bowString = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.8, 4), stringMat);
+        bowString.position.set(0, 0, 0.05);
+        bowGroup.add(bowString);
+
+        const arrowMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 1.5, 6),
+            new THREE.MeshBasicMaterial({ color: '#fde047' })
+        );
+        arrowMesh.rotation.x = Math.PI / 2;
+        arrowMesh.position.set(0, 0, -0.2);
+        bowGroup.add(arrowMesh);
+
+        bowGroup.position.set(0.65, -0.42, -1.2);
+        bowGroup.rotation.set(0, -0.15, 0.15);
+        bowGroup.visible = false;
+        camera.add(bowGroup);
+
+        // --- 精細 3D 雄火龍模型 (Rathalos) ---
+        const rathGroup = new THREE.Group();
+        const rathScaleTex = createScaleTexture('#991b1b', '#450a0a');
+        const rathBodyMat = new THREE.MeshStandardMaterial({
+            map: rathScaleTex,
+            roughness: 0.55,
+            metalness: 0.15,
+            emissive: '#000000'
+        });
+        const rathWingMat = new THREE.MeshStandardMaterial({
+            color: '#450a0a',
+            roughness: 0.7,
+            side: THREE.DoubleSide
+        });
+        const rathBellyMat = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.8 });
+
+        // 軀幹
+        const torso = new THREE.Mesh(new THREE.SphereGeometry(2.8, 18, 16), rathBodyMat);
+        torso.scale.set(0.95, 0.88, 1.5);
+        torso.position.y = 4.2;
+        torso.castShadow = true;
+        rathGroup.add(torso);
+
+        // 腹部裝甲
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 12), rathBellyMat);
+        belly.scale.set(0.85, 0.55, 1.35);
+        belly.position.set(0, 3.2, 0.2);
+        rathGroup.add(belly);
+
+        // 頸部與頭部 (弱點)
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 5.2, 3.6);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.35, 3.0, 10), rathBodyMat);
+        neck.rotation.x = Math.PI / 3;
+        neck.position.set(0, -0.5, -1.0);
+        headGroup.add(neck);
+
+        const skull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 2.6), rathBodyMat);
+        skull.position.set(0, 0.3, 0.8);
+        skull.castShadow = true;
+        headGroup.add(skull);
+
+        // 發光龍眼
+        const eyeMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), eyeMat);
+        eyeL.position.set(0.85, 0.55, 1.3);
+        const eyeR = eyeL.clone();
+        eyeR.position.x = -0.85;
+        headGroup.add(eyeL, eyeR);
+
+        // 火焰點光源 (噴火/憤怒時發光)
+        const fireLight = new THREE.PointLight('#f97316', 0, 22);
+        fireLight.position.set(0, 0.2, 2.4);
+        headGroup.add(fireLight);
+
+        rathGroup.add(headGroup);
+
+        // 雙翼關節
+        const leftWingPivot = new THREE.Group();
+        leftWingPivot.position.set(2.0, 5.2, 0.5);
+        const wingGeo = new THREE.BoxGeometry(8.5, 0.2, 4.8);
+        const leftWing = new THREE.Mesh(wingGeo, rathWingMat);
+        leftWing.position.set(4.2, 0, -0.8);
+        leftWing.castShadow = true;
+        leftWingPivot.add(leftWing);
+        rathGroup.add(leftWingPivot);
+
+        const rightWingPivot = new THREE.Group();
+        rightWingPivot.position.set(-2.0, 5.2, 0.5);
+        const rightWing = new THREE.Mesh(wingGeo, rathWingMat);
+        rightWing.position.set(-4.2, 0, -0.8);
+        rightWing.castShadow = true;
+        rightWingPivot.add(rightWing);
+        rathGroup.add(rightWingPivot);
+
+        // 粗壯龍尾
+        const tailPivot = new THREE.Group();
+        tailPivot.position.set(0, 4.0, -3.5);
+        const tailMesh = new THREE.Mesh(new THREE.ConeGeometry(1.15, 7.5, 8), rathBodyMat);
+        tailMesh.rotation.x = -Math.PI / 2;
+        tailMesh.position.set(0, -0.4, -3.6);
+        tailMesh.castShadow = true;
+        tailPivot.add(tailMesh);
+        rathGroup.add(tailPivot);
+
+        scene.add(rathGroup);
+
+        // --- 遊戲核心狀態 ---
+        let gameState = 'MENU';
+        let playerHp = 100, playerMaxHp = 100;
+        let playerStamina = 100, playerMaxStamina = 100;
+        let potions = 3, faints = 0;
+        let invincibleTimer = 0;
+        let rollTimer = 0;
+        let rollDir = new THREE.Vector3();
+
+        let bossHp = 2200, bossMaxHp = 2200;
+        let bossEnraged = false;
+        let bossState = 'IDLE'; // IDLE, CHARGE_PREP, CHARGE, FIRE_PREP, TAIL_SPIN
+        let bossStateTimer = 100;
+        let bossChargeDir = new THREE.Vector3();
+        let bossHitFlash = 0;
+
+        // 蓄力與攻擊
+        let currentWeapon = 'GS'; // 'GS' 大劍, 'DB' 雙劍, 'BOW' 弓
+        let isCharging = false;
+        let isMouseDown = false;
+        let chargeTime = 0;
+        let chargeLevel = 0;
+        let swingTimer = 0;
+        let dbCooldown = 0;
+        let dbHandToggle = false;
+        let hitstopFrames = 0;
+        let shakeIntensity = 0;
+
+        let fireballs = [];
+        let playerArrows = [];
+        let particles = [];
+        let yaw = 0, pitch = 0;
+        const keys = {};
+
+        // --- 武器切換函式 ---
+        function switchWeapon(type) {
+            if (currentWeapon === type) return;
+            currentWeapon = type;
+            isCharging = false;
+            chargeLevel = 0;
+            chargeTime = 0;
+            swingTimer = 0;
+            bladeMat.emissive.set('#000000');
+
+            weaponGroup.visible = (type === 'GS');
+            dbGroup.visible = (type === 'DB');
+            bowGroup.visible = (type === 'BOW');
+
+            const names = { GS: '大劍：待機中', DB: '雙劍：亂舞待機', BOW: '弓：準備瞄準' };
+            document.getElementById('charge-indicator').textContent = names[type];
+
+            const activeCls = 'weapon-btn px-2 py-0.5 rounded text-[11px] font-black border border-amber-400 bg-amber-700 text-amber-100';
+            const idleCls = 'weapon-btn px-2 py-0.5 rounded text-[11px] font-black border border-stone-500 bg-stone-900/80 text-stone-300';
+            document.getElementById('wpn-btn-gs').className = type === 'GS' ? activeCls : idleCls;
+            document.getElementById('wpn-btn-db').className = type === 'DB' ? activeCls : idleCls;
+            document.getElementById('wpn-btn-bow').className = type === 'BOW' ? activeCls : idleCls;
+        }
+
+        // --- 輸入事件與 PointerLock ---
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'Space' && gameState === 'PLAYING') tryRoll();
+            if (e.code === 'KeyH' && gameState === 'PLAYING') usePotion();
+            if (e.code === 'Digit1') switchWeapon('GS');
+            if (e.code === 'Digit2') switchWeapon('DB');
+            if (e.code === 'Digit3') switchWeapon('BOW');
+        });
+        window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+        document.addEventListener('mousemove', e => {
+            if (document.pointerLockElement !== renderer.domElement || gameState !== 'PLAYING') return;
+            yaw -= e.movementX * 0.0024;
+            pitch = Math.max(-0.65, Math.min(0.65, pitch - e.movementY * 0.0024));
+        });
+
+        renderer.domElement.addEventListener('mousedown', e => {
+            if (e.button !== 0 || gameState !== 'PLAYING') return;
+            isMouseDown = true;
+            if (document.pointerLockElement !== renderer.domElement) {
+                renderer.domElement.requestPointerLock();
+                return;
+            }
+            if (currentWeapon === 'GS') {
+                if (swingTimer <= 0 && rollTimer <= 0) {
+                    isCharging = true;
+                    chargeTime = 0;
+                    chargeLevel = 1;
+                }
+            } else if (currentWeapon === 'DB') {
+                if (dbCooldown <= 0 && rollTimer <= 0) performDualSlash();
+            } else if (currentWeapon === 'BOW') {
+                if (rollTimer <= 0) {
+                    isCharging = true;
+                    chargeTime = 0;
+                    chargeLevel = 1;
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', e => {
+            if (e.button !== 0) return;
+            isMouseDown = false;
+            if (isCharging && gameState === 'PLAYING') {
+                if (currentWeapon === 'GS') releaseSlash();
+                else if (currentWeapon === 'BOW') releaseArrow();
+            }
+        });
+
+        function performDualSlash() {
+            dbCooldown = 11;
+            swingTimer = 11;
+            dbHandToggle = !dbHandToggle;
+            sfx.playSlash(false);
+
+            const toBoss = new THREE.Vector3().subVectors(rathGroup.position, camera.position);
+            toBoss.y = 0;
+            const dist = toBoss.length();
+            const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+            const dot = forward.dot(toBoss.normalize());
+
+            if (dist < 10.5 && dot > 0.35) {
+                const headWorld = new THREE.Vector3();
+                headGroup.getWorldPosition(headWorld);
+                const isWeak = camera.position.distanceTo(headWorld) < 9.0;
+                const dmg = Math.round((46 + Math.random() * 14) * (isWeak ? 1.35 : 1.0));
+                damageBoss(dmg, isWeak);
+            }
+        }
+
+        function releaseArrow() {
+            isCharging = false;
+            const dmgMap = [40, 68, 125, 210];
+            const dmg = dmgMap[chargeLevel];
+            const spd = 1.1 + chargeLevel * 0.25;
+            sfx.playSlash(chargeLevel >= 2);
+
+            const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+            const arrowColor = chargeLevel === 3 ? 0xef4444 : (chargeLevel === 2 ? 0xf59e0b : 0xfde047);
+            const proj = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6),
+                new THREE.MeshBasicMaterial({ color: arrowColor })
+            );
+            proj.position.copy(camera.position).addScaledVector(dir, 1.5);
+            proj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+            scene.add(proj);
+            playerArrows.push({ mesh: proj, vel: dir.clone().multiplyScalar(spd), dmg, isCrit: chargeLevel >= 2, life: 90 });
+
+            chargeLevel = 0;
+            chargeTime = 0;
+            document.getElementById('charge-indicator').textContent = '弓：準備瞄準';
+        }
+
+        // --- 獵人動作 ---
+        function tryRoll() {
+            if (rollTimer > 0 || playerStamina < 25) return;
+            playerStamina -= 25;
+            isCharging = false;
+            chargeLevel = 0;
+            rollTimer = 20;
+            invincibleTimer = 24;
+
+            const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+            const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+            rollDir.set(0, 0, 0);
+            if (keys['KeyW']) rollDir.add(forward);
+            if (keys['KeyS']) rollDir.sub(forward);
+            if (keys['KeyD']) rollDir.add(right);
+            if (keys['KeyA']) rollDir.sub(right);
+            if (rollDir.lengthSq() === 0) rollDir.copy(forward);
+            rollDir.normalize();
+            sfx.playSlash(false);
+        }
+
+        function usePotion() {
+            if (potions <= 0 || playerHp >= playerMaxHp) return;
+            potions--;
+            playerHp = Math.min(playerMaxHp, playerHp + 55);
+            sfx.playHeal();
+            spawnFloatingText('+55 HP', '#4ade80');
+            updateHUD();
+        }
+
+        function releaseSlash() {
+            isCharging = false;
+            const dmgMap = [50, 95, 190, 360];
+            const dmg = dmgMap[chargeLevel];
+            const isHeavy = chargeLevel >= 2;
+            swingTimer = 22;
+            sfx.playSlash(isHeavy);
+
+            // 檢測與雄火龍距離與視角夾角
+            const toBoss = new THREE.Vector3().subVectors(rathGroup.position, camera.position);
+            toBoss.y = 0;
+            const dist = toBoss.length();
+            const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+            const dot = forward.dot(toBoss.normalize());
+
+            if (dist < 11.5 && dot > 0.35) {
+                const headWorld = new THREE.Vector3();
+                headGroup.getWorldPosition(headWorld);
+                const headDist = camera.position.distanceTo(headWorld);
+                const isWeak = headDist < 9.5;
+                const finalDmg = Math.round(dmg * (isWeak ? 1.4 : 1.0));
+                damageBoss(finalDmg, isWeak || isHeavy);
+            }
+
+            chargeLevel = 0;
+            chargeTime = 0;
+            bladeMat.emissive.set('#000000');
+            document.getElementById('charge-indicator').textContent = '大劍：待機中';
+        }
+
+        function damageBoss(dmg, isCrit) {
+            bossHp = Math.max(0, bossHp - dmg);
+            bossHitFlash = 6;
+            sfx.playHit(isCrit);
+            if (isCrit) hitstopFrames = 5;
+            shakeIntensity = isCrit ? 0.35 : 0.14;
+            spawnFloatingText(`${dmg}${isCrit ? '!' : ''}`, isCrit ? '#facc15' : '#ffffff');
+            spawnSparkBurst(rathGroup.position.clone().add(new THREE.Vector3(0, 4, 0)), isCrit ? 0xfacc15 : 0xffffff, 16);
+
+            if (!bossEnraged && bossHp < bossMaxHp * 0.5) {
+                bossEnraged = true;
+                sfx.playRoar();
+                shakeIntensity = 0.65;
+                document.getElementById('rage-badge').classList.remove('hidden');
+                spawnFloatingText('雄火龍憤怒了！', '#ef4444');
+            }
+
+            if (bossHp <= 0 && gameState === 'PLAYING') {
+                gameState = 'WIN';
+                sfx.playQuestClear();
+                document.exitPointerLock();
+                setTimeout(() => {
+                    showModal('任務完成！(QUEST CLEAR)', '恭喜成功以第一人稱視角討伐古代樹森林王者「雄火龍」！', '再次狩獵');
+                }, 900);
+            }
+            updateHUD();
+        }
+
+        function damagePlayer(dmg) {
+            if (invincibleTimer > 0 || gameState !== 'PLAYING') return;
+            playerHp -= dmg;
+            invincibleTimer = 45;
+            shakeIntensity = 0.5;
+            sfx.playHit(true);
+
+            const vig = document.getElementById('damage-vignette');
+            vig.style.opacity = '1';
+            setTimeout(() => { vig.style.opacity = '0'; }, 220);
+
+            if (playerHp <= 0) {
+                faints++;
+                playerHp = playerMaxHp;
+                camera.position.set(0, 2.2, 24);
+                if (faints >= 3) {
+                    gameState = 'LOSE';
+                    document.exitPointerLock();
+                    showModal('任務失敗 (QUEST FAILED)', '力盡次數達到 3 次，貓車已將你送回營地。', '重新挑戰');
+                }
+            }
+            updateHUD();
+        }
+
+        // --- 特效 ---
+        function spawnSparkBurst(pos, colorHex, count) {
+            const geo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const m = new THREE.Mesh(geo, mat);
+                m.position.copy(pos);
+                scene.add(m);
+                particles.push({
+                    mesh: m,
+                    vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6),
+                    life: 25
+                });
+            }
+        }
+
+        function spawnFloatingText(text, color) {
+            const el = document.createElement('div');
+            el.textContent = text;
+            el.className = 'absolute left-1/2 top-1/2 font-black text-3xl md:text-4xl pointer-events-none transition-all duration-700 ease-out';
+            el.style.color = color;
+            el.style.textShadow = '0 3px 6px rgba(0,0,0,0.9)';
+            el.style.transform = `translate(${-50 + (Math.random() - 0.5) * 16}%, -50%)`;
+            document.getElementById('damage-numbers').appendChild(el);
+            requestAnimationFrame(() => {
+                el.style.transform = `translate(${-50 + (Math.random() - 0.5) * 16}%, -220%) scale(1.25)`;
+                el.style.opacity = '0';
+            });
+            setTimeout(() => el.remove(), 750);
+        }
+
+        function updateHUD() {
+            document.getElementById('hp-bar').style.width = `${Math.max(0, (playerHp / playerMaxHp) * 100)}%`;
+            document.getElementById('stamina-bar').style.width = `${Math.max(0, (playerStamina / playerMaxStamina) * 100)}%`;
+            document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (bossHp / bossMaxHp) * 100)}%`;
+            document.getElementById('potion-count').textContent = potions;
+            document.getElementById('faint-display').textContent = `力盡：${faints} / 3`;
+        }
+
+        function showModal(title, sub, btnText) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-subtitle').innerHTML = sub;
+            document.getElementById('start-btn').textContent = btnText;
+            document.getElementById('overlay-screen').classList.remove('hidden');
+            document.getElementById('crosshair').classList.add('hidden');
+        }
+
+        function resetGame() {
+            playerHp = 100;
+            playerStamina = 100;
+            potions = 3;
+            faints = 0;
+            bossHp = bossMaxHp;
+            bossEnraged = false;
+            bossState = 'IDLE';
+            bossStateTimer = 90;
+            camera.position.set(0, 2.2, 24);
+            yaw = 0;
+            pitch = 0;
+            rathGroup.position.set(0, 0, 0);
+            rathGroup.rotation.set(0, 0, 0);
+            document.getElementById('rage-badge').classList.add('hidden');
+
+            fireballs.forEach(f => scene.remove(f.mesh));
+            fireballs = [];
+            playerArrows.forEach(a => scene.remove(a.mesh));
+            playerArrows = [];
+            particles.forEach(p => scene.remove(p.mesh));
+            particles = [];
+            updateHUD();
+        }
+
+        // --- 主動畫迴圈 ---
+        const clock = new THREE.Clock();
+        let elapsed = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            elapsed += dt;
+
+            if (gameState === 'PLAYING') {
+                if (hitstopFrames > 0) {
+                    hitstopFrames--;
+                    renderer.render(scene, camera);
+                    return;
+                }
+
+                // 玩家移動與翻滾
+                if (invincibleTimer > 0) invincibleTimer--;
+                if (rollTimer > 0) {
+                    rollTimer--;
+                    camera.position.addScaledVector(rollDir, 0.36);
+                    camera.position.y = 1.65;
+                } else {
+                    if (!isCharging && playerStamina < playerMaxStamina) {
+                        playerStamina = Math.min(playerMaxStamina, playerStamina + 0.38);
+                    }
+                    const speed = isCharging ? 0.08 : 0.22;
+                    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+                    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+                    if (keys['KeyW']) camera.position.addScaledVector(forward, speed);
+                    if (keys['KeyS']) camera.position.addScaledVector(forward, -speed);
+                    if (keys['KeyD']) camera.position.addScaledVector(right, speed);
+                    if (keys['KeyA']) camera.position.addScaledVector(right, -speed);
+                    camera.position.y = 2.2 + Math.sin(elapsed * 2.5) * 0.04;
+                }
+
+                // 限制在競技場半徑內
+                const rDist = Math.hypot(camera.position.x, camera.position.z);
+                if (rDist > 30) {
+                    camera.position.x *= 30 / rDist;
+                    camera.position.z *= 30 / rDist;
+                }
+
+                // 相機角度與震動
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = yaw + (Math.random() - 0.5) * shakeIntensity * 0.08;
+                camera.rotation.x = pitch + (Math.random() - 0.5) * shakeIntensity * 0.08;
+                shakeIntensity *= 0.85;
+
+                // 大劍蓄力與揮砍動畫
+                if (isCharging) {
+                    chargeTime++;
+                    if (chargeTime === 28) { chargeLevel = 2; bladeMat.emissive.set('#f59e0b'); document.getElementById('charge-indicator').textContent = '大劍：二段蓄力 (黃)'; }
+                    if (chargeTime === 58) { chargeLevel = 3; bladeMat.emissive.set('#ef4444'); document.getElementById('charge-indicator').textContent = '大劍：真・三段蓄力 (紅)'; }
+                    weaponGroup.rotation.x = 0.75 + Math.sin(elapsed * 18) * 0.03;
+                    weaponGroup.position.set(1.05, -0.75, -1.25);
+                } else if (swingTimer > 0) {
+                    swingTimer--;
+                    const t = 1 - swingTimer / 22;
+                    weaponGroup.rotation.x = 0.9 - t * 2.4;
+                    weaponGroup.rotation.z = 0.2 + Math.sin(t * Math.PI) * 0.9;
+                    weaponGroup.position.set(0.4 - t * 0.6, -1.1, -1.8);
+                } else {
+                    weaponGroup.position.lerp(new THREE.Vector3(0.95, -0.95 + Math.sin(elapsed * 2) * 0.03, -1.5), 0.15);
+                    weaponGroup.rotation.x += (0.2 - weaponGroup.rotation.x) * 0.15;
+                    weaponGroup.rotation.z += (0.15 - weaponGroup.rotation.z) * 0.15;
+                }
+
+                // --- 雄火龍 3D AI ---
+                const spdMult = bossEnraged ? 1.32 : 1.0;
+                const toPlayer = new THREE.Vector3().subVectors(camera.position, rathGroup.position);
+                toPlayer.y = 0;
+                const pDist = toPlayer.length();
+                const targetAngle = Math.atan2(toPlayer.x, toPlayer.z);
+
+                // 翅膀搧動與呼吸
+                const flap = Math.sin(elapsed * (bossEnraged ? 7.5 : 4.5));
+                leftWingPivot.rotation.z = flap * 0.45 + 0.15;
+                rightWingPivot.rotation.z = -flap * 0.45 - 0.15;
+                tailPivot.rotation.y = Math.sin(elapsed * 3.0) * 0.28;
+
+                if (bossHitFlash > 0) {
+                    bossHitFlash--;
+                    rathBodyMat.emissive.set('#ffffff');
+                } else {
+                    rathBodyMat.emissive.set(bossEnraged ? '#450a0a' : '#000000');
+                }
+
+                bossStateTimer--;
+                fireLight.intensity = bossState === 'FIRE_PREP' ? 5.0 : (bossEnraged ? 1.8 : 0);
+
+                if (bossState === 'IDLE') {
+                    rathGroup.rotation.y += (targetAngle - rathGroup.rotation.y) * 0.08;
+                    if (pDist > 12) {
+                        rathGroup.position.x += Math.sin(targetAngle) * 0.08 * spdMult;
+                        rathGroup.position.z += Math.cos(targetAngle) * 0.08 * spdMult;
+                    }
+                    if (bossStateTimer <= 0) {
+                        const r = Math.random();
+                        if (r < 0.4) {
+                            bossState = 'CHARGE_PREP';
+                            bossStateTimer = Math.round(45 / spdMult);
+                            bossChargeDir.copy(toPlayer).normalize();
+                            spawnFloatingText('龍車預兆！', '#fb923c');
+                        } else if (r < 0.78) {
+                            bossState = 'FIRE_PREP';
+                            bossStateTimer = Math.round(50 / spdMult);
+                            spawnFloatingText('火焰吐息！', '#facc15');
+                        } else {
+                            bossState = 'TAIL_SPIN';
+                            bossStateTimer = 45;
+                            spawnFloatingText('迴旋掃尾！', '#ef4444');
+                        }
+                    }
+                } else if (bossState === 'CHARGE_PREP') {
+                    rathGroup.rotation.y = targetAngle;
+                    rathGroup.position.y = Math.sin(elapsed * 20) * 0.15;
+                    if (bossStateTimer <= 0) {
+                        bossState = 'CHARGE';
+                        bossStateTimer = 48;
+                        bossChargeDir.copy(toPlayer).normalize();
+                        sfx.playRoar();
+                    }
+                } else if (bossState === 'CHARGE') {
+                    rathGroup.position.addScaledVector(bossChargeDir, 0.48 * spdMult);
+                    if (pDist < 5.2) damagePlayer(28);
+                    if (bossStateTimer <= 0) {
+                        bossState = 'IDLE';
+                        bossStateTimer = Math.round(95 / spdMult);
+                        rathGroup.position.y = 0;
+                    }
+                } else if (bossState === 'FIRE_PREP') {
+                    rathGroup.rotation.y = targetAngle;
+                    if (bossStateTimer <= 0) {
+                        const headPos = new THREE.Vector3();
+                        headGroup.getWorldPosition(headPos);
+                        const fbDir = new THREE.Vector3().subVectors(camera.position, headPos).normalize();
+                        const fbMesh = new THREE.Mesh(
+                            new THREE.SphereGeometry(0.95, 12, 12),
+                            new THREE.MeshBasicMaterial({ color: '#f97316' })
+                        );
+                        fbMesh.position.copy(headPos);
+                        scene.add(fbMesh);
+                        fireballs.push({ mesh: fbMesh, vel: fbDir.multiplyScalar(0.55 * spdMult), life: 130 });
+                        sfx.playSlash(true);
+                        bossState = 'IDLE';
+                        bossStateTimer = Math.round(85 / spdMult);
+                    }
+                } else if (bossState === 'TAIL_SPIN') {
+                    rathGroup.rotation.y += 0.18 * spdMult;
+                    if (pDist < 8.5) damagePlayer(22);
+                    if (bossStateTimer <= 0) {
+                        bossState = 'IDLE';
+                        bossStateTimer = Math.round(80 / spdMult);
+                    }
+                }
+
+                // 武器動畫與蓄力邏輯
+                if (dbCooldown > 0) dbCooldown--;
+                if (currentWeapon === 'DB' && isMouseDown && dbCooldown <= 0 && rollTimer <= 0) {
+                    performDualSlash();
+                }
+
+                if (currentWeapon === 'GS') {
+                    if (isCharging) {
+                        chargeTime++;
+                        if (chargeTime === 28) { chargeLevel = 2; bladeMat.emissive.set('#f59e0b'); document.getElementById('charge-indicator').textContent = '大劍：二段蓄力 (黃)'; }
+                        if (chargeTime === 58) { chargeLevel = 3; bladeMat.emissive.set('#ef4444'); document.getElementById('charge-indicator').textContent = '大劍：真・三段蓄力 (紅)'; }
+                        weaponGroup.rotation.x = 0.75 + Math.sin(elapsed * 18) * 0.03;
+                        weaponGroup.position.set(1.05, -0.75, -1.25);
+                    } else if (swingTimer > 0) {
+                        swingTimer--;
+                        const t = 1 - swingTimer / 22;
+                        weaponGroup.rotation.x = 0.9 - t * 2.4;
+                        weaponGroup.rotation.z = 0.2 + Math.sin(t * Math.PI) * 0.9;
+                        weaponGroup.position.set(0.4 - t * 0.6, -1.1, -1.8);
+                    } else {
+                        weaponGroup.position.lerp(new THREE.Vector3(0.95, -0.95 + Math.sin(elapsed * 2) * 0.03, -1.5), 0.15);
+                        weaponGroup.rotation.x += (0.2 - weaponGroup.rotation.x) * 0.15;
+                        weaponGroup.rotation.z += (0.15 - weaponGroup.rotation.z) * 0.15;
+                    }
+                } else if (currentWeapon === 'DB') {
+                    if (swingTimer > 0) {
+                        swingTimer--;
+                        const t = 1 - swingTimer / 11;
+                        if (dbHandToggle) {
+                            leftDb.rotation.x = 0.5 - t * 1.9;
+                            leftDb.position.z = -1.25 - Math.sin(t * Math.PI) * 0.55;
+                            rightDb.rotation.x = 0.35;
+                        } else {
+                            rightDb.rotation.x = 0.5 - t * 1.9;
+                            rightDb.position.z = -1.25 - Math.sin(t * Math.PI) * 0.55;
+                            leftDb.rotation.x = 0.35;
+                        }
+                    } else {
+                        leftDb.position.lerp(new THREE.Vector3(-0.95, -0.82 + Math.sin(elapsed * 4) * 0.03, -1.25), 0.2);
+                        rightDb.position.lerp(new THREE.Vector3(0.95, -0.82 + Math.cos(elapsed * 4) * 0.03, -1.25), 0.2);
+                        leftDb.rotation.x += (0.35 - leftDb.rotation.x) * 0.2;
+                        rightDb.rotation.x += (0.35 - rightDb.rotation.x) * 0.2;
+                    }
+                } else if (currentWeapon === 'BOW') {
+                    if (isCharging) {
+                        chargeTime++;
+                        if (chargeTime === 20) { chargeLevel = 2; document.getElementById('charge-indicator').textContent = '弓：二段蓄力 (黃)'; }
+                        if (chargeTime === 42) { chargeLevel = 3; document.getElementById('charge-indicator').textContent = '弓：剛射滿蓄力 (紅)'; }
+                        const pull = Math.min(0.45, chargeTime * 0.01);
+                        arrowMesh.position.z = -0.2 + pull;
+                        bowString.position.z = 0.05 + pull;
+                    } else {
+                        arrowMesh.position.z += (-0.2 - arrowMesh.position.z) * 0.25;
+                        bowString.position.z += (0.05 - bowString.position.z) * 0.25;
+                    }
+                }
+
+                // 更新玩家射出的弓箭
+                for (let i = playerArrows.length - 1; i >= 0; i--) {
+                    const a = playerArrows[i];
+                    a.mesh.position.add(a.vel);
+                    a.life--;
+                    const headWorld = new THREE.Vector3();
+                    headGroup.getWorldPosition(headWorld);
+                    const hitHead = a.mesh.position.distanceTo(headWorld) < 2.8;
+                    const hitBody = a.mesh.position.distanceTo(rathGroup.position.clone().add(new THREE.Vector3(0, 4.2, 0))) < 4.2;
+                    if (hitHead || hitBody) {
+                        const finalDmg = Math.round(a.dmg * (hitHead ? 1.45 : 1.0));
+                        damageBoss(finalDmg, hitHead || a.isCrit);
+                        scene.remove(a.mesh);
+                        playerArrows.splice(i, 1);
+                    } else if (a.life <= 0) {
+                        scene.remove(a.mesh);
+                        playerArrows.splice(i, 1);
+                    }
+                }
+
+                // 更新火球
+                for (let i = fireballs.length - 1; i >= 0; i--) {
+                    const f = fireballs[i];
+                    f.mesh.position.add(f.vel);
+                    f.life--;
+                    if (f.mesh.position.distanceTo(camera.position) < 2.2) {
+                        damagePlayer(26);
+                        scene.remove(f.mesh);
+                        fireballs.splice(i, 1);
+                    } else if (f.life <= 0) {
+                        scene.remove(f.mesh);
+                        fireballs.splice(i, 1);
+                    }
+                }
+
+                // 更新粒子
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.mesh.position.add(p.vel);
+                    p.vel.y -= 0.025;
+                    p.life--;
+                    p.mesh.scale.setScalar(Math.max(0.01, p.life / 25));
+                    if (p.life <= 0) {
+                        scene.remove(p.mesh);
+                        particles.splice(i, 1);
+                    }
+                }
+
+                updateHUD();
+            } else {
+                // 選單時自動旋轉展示 3D 雄火龍
+                const flap = Math.sin(elapsed * 3.0);
+                leftWingPivot.rotation.z = flap * 0.35 + 0.15;
+                rightWingPivot.rotation.z = -flap * 0.35 - 0.15;
+                rathGroup.rotation.y = Math.sin(elapsed * 0.4) * 0.6;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- 按鈕與視窗事件 ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.getElementById('start-btn').addEventListener('click', async () => {
+            await sfx.init();
+            document.getElementById('overlay-screen').classList.add('hidden');
+            document.getElementById('crosshair').classList.remove('hidden');
+            if (gameState !== 'PLAYING') {
+                resetGame();
+                gameState = 'PLAYING';
+            }
+            renderer.domElement.requestPointerLock();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', e => {
+            e.stopPropagation();
+            resetGame();
+            gameState = 'PLAYING';
+            document.getElementById('overlay-screen').classList.add('hidden');
+            document.getElementById('crosshair').classList.remove('hidden');
+            renderer.domElement.requestPointerLock();
+        });
+
+        document.getElementById('sound-btn').addEventListener('click', e => {
+            sfx.enabled = !sfx.enabled;
+            e.target.textContent = sfx.enabled ? '🔊 音效開' : '🔇 靜音';
+        });
+
+        document.getElementById('wpn-btn-gs').addEventListener('click', e => { e.stopPropagation(); switchWeapon('GS'); });
+        document.getElementById('wpn-btn-db').addEventListener('click', e => { e.stopPropagation(); switchWeapon('DB'); });
+        document.getElementById('wpn-btn-bow').addEventListener('click', e => { e.stopPropagation(); switchWeapon('BOW'); });
+
+        window.onload = function() {
+            animate();
+        };
+    </script>
+</body>
+</html>
